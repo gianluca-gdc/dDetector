@@ -77,7 +77,7 @@ def determine_lane(cx, objY):
     perspective = 1 - (objY - radarTop) / (radarBottom - radarTop)
     
     # At bottom, lanes spread full radar width. At top, squeezed to center
-    spread = 0.4 + perspective * 0.8  # goes from 0.2 at top to 1.0 at bottom
+    spread = 0.3 + perspective * 0.8  # goes from 0.2 at top to 1.0 at bottom
     
     half = radarWidth * spread * 0.5
     laneWidth = half * 2 / 4
@@ -145,11 +145,8 @@ while running:
             y2 = int((obj["cy"] + obj["height"] / 2) * scaleY)
             
             # Normalize box size - larger box means closer (lower on radar)
-            max_box_size = 600
-            center_distance = abs(obj["cx"] - 1280) / 1280  # 0 = center, 1 = edge
-            corrected_width = obj["width"] * (1 - center_distance * 0.2)  # reduce size for edge objects
-
-            depth = min(corrected_width / max_box_size, 1.0)
+            max_depth = 400  # tune this based on what you see in your data
+            depth = min(obj["depth"] / max_depth, 1.0)
             depth = depth ** 0.5
 
             cy_min = 700

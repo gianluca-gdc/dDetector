@@ -3,6 +3,8 @@ from ultralytics import YOLO
 import json
 from datetime import timedelta
 import math
+import torch
+import torchvision.transforms as transforms
 
 CAR_COLORS = {
     "white": (255, 255, 255),
@@ -33,6 +35,11 @@ fps = capture.get(cv2.CAP_PROP_FPS)
 width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
 height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
 model = YOLO("yolov8n.pt")
+midas = torch.hub.load("intel-isl/MiDaS", "MiDaS_small")
+midas.eval()
+
+midas_transforms = torch.hub.load("intel-isl/MiDaS", "transforms")
+transform = midas_transforms.small_transform
 detectionData = dict()
 frameNumber = 0
 print("Video opened:", capture.isOpened())
@@ -42,6 +49,17 @@ while capture.isOpened():
     ret, frame = capture.read()
     if ret == False:
         break
+    img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    input_batch = transform(img_rgb)
+    with torch.no_grad():
+        depth_map = midas(input_batch)
+        depth_map = torch.nn.functional.interpolate(
+        depth_map.unsqueeze(1),
+        size=frame.shape[:2],
+        mode="bicubic",
+        align_corners=False,
+        ).squeeze(1).squeeze(0)
+    depth_map = depth_map.numpy()
     results = model.track(frame, verbose = False, persist= True)
     classes = results[0].boxes.cls
     confidence = results[0].boxes.conf
@@ -63,9 +81,10 @@ while capture.isOpened():
                 avg_color = cropped.mean(axis=(0,1))
                 objectColorVals = [int(avg_color[2]), int(avg_color[1]), int(avg_color[0])]
                 objectColor = get_nearest_color(objectColorVals)
+            depthValue = float(depth_map[int(positions[i][1].item())][int(positions[i][0].item())])
             objectList.append({"label": int(classes[i]), "tracking_id": int(trackingId[i].item()) if trackingId is not None else None, "confidence": float(confidence[i].item()),
                          "cx": float(positions[i][0].item()), "cy": float(positions[i][1].item()), "width": float(objectWidth[i].item()),
-                           "height": float(objectHeight[i].item()), "color": objectColor})
+                           "height": float(objectHeight[i].item()), "color": objectColor, "depth": depthValue})
     detectionData[frameNumber] = objectList        
     #cv2.imshow("capture",frame)
     """if cv2.waitKey(int(1000/fps)) & 0xFF == ord('q'):
